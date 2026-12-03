@@ -4,18 +4,21 @@
 /**
  * CLI entry point for the retro shader video maker.
  *
- * Wires the placeholder scene through the pipeline + encoder and writes a
- * playable 9:16 H.264 MP4 (or a GIF / PNG frame sequence fallback).
+ * Wires a selected style preset (scene + post-processing chain) through the
+ * pipeline + encoder and writes a playable 9:16 H.264 MP4 (or a GIF / PNG
+ * frame sequence fallback).
  *
  * Usage:
  *   node src/cli.js [--out path] [--width 540] [--height 960]
  *                   [--fps 24] [--duration 6] [--format mp4|gif|frames]
+ *                   [--preset ps1|vhs|cartoon] [--scene lowpoly|cartoon]
  */
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { runPipeline } = require('./pipeline');
-const scene = require('./render/scene-placeholder');
+const { resolvePreset, presetNames } = require('./presets');
+const { makePostProcess } = require('./postchain');
 
 const DEFAULTS = {
   out: 'output/video.mp4',
@@ -24,6 +27,8 @@ const DEFAULTS = {
   fps: 24,
   duration: 6,
   format: 'mp4',
+  preset: 'ps1',
+  scene: null,
 };
 
 function parseArgs(argv) {
@@ -40,6 +45,8 @@ function parseArgs(argv) {
     switch (key) {
       case 'out':
       case 'format':
+      case 'preset':
+      case 'scene':
         opts[key] = value;
         i++;
         break;
@@ -75,6 +82,8 @@ function printHelp() {
       '  --fps <n>           Frames per second (default 24)',
       '  --duration <sec>    Clip duration in seconds (default 6)',
       '  --format <fmt>      mp4 | gif | frames (default mp4)',
+      `  --preset <name>     ${presetNames().join(' | ')} (default ps1)`,
+      '  --scene <name>      lowpoly | cartoon (override preset scene)',
       '  -h, --help          Show this help',
       '',
     ].join('\n'),
@@ -88,6 +97,10 @@ async function main() {
     return;
   }
 
+  // Resolve the style preset (scene + post-processing chain).
+  const preset = resolvePreset(opts.preset, opts.scene);
+  const postProcess = makePostProcess(preset.effects);
+
   // For the 'frames' format, outPath is treated as a directory.
   const outPath = path.resolve(opts.out);
   const outDir = opts.format === 'frames' ? outPath : path.dirname(outPath);
@@ -99,10 +112,13 @@ async function main() {
     height: opts.height,
     fps: opts.fps,
     durationSec: opts.duration,
-    renderFrame: scene.renderFrame,
+    renderFrame: preset.scene.renderFrame,
+    postProcess,
     outPath,
     format: opts.format,
   });
+  summary.preset = preset.name;
+  summary.scene = preset.sceneName;
 
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
   const abs = path.resolve(summary.outPath);
@@ -111,6 +127,7 @@ async function main() {
       '',
       `✓ Rendered ${summary.frames} frames in ${elapsed}s`,
       `  Output:     ${abs}`,
+      `  Preset:     ${summary.preset} (scene: ${summary.scene})`,
       `  Format:     ${summary.format}`,
       `  Dimensions: ${summary.width}x${summary.height} (9:16)`,
       `  FPS:        ${summary.fps}`,
