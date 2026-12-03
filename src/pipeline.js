@@ -23,6 +23,14 @@ const { Encoder, encodeGif, dumpPngFrames } = require('./encoder');
  */
 
 /**
+ * @typedef {function(CanvasRenderingContext2D, import('canvas').Canvas, number, number, number): void} Overlay
+ *   Called as overlay(ctx, canvas, frameIndex, totalFrames, t) AFTER the
+ *   post-processing pass has been written back to the canvas and BEFORE the
+ *   frame is encoded. Intended for pure 2D drawing (e.g. captions) that should
+ *   sit on top of the final frame without being distorted by the shader chain.
+ */
+
+/**
  * Run the full generation pipeline.
  *
  * @param {object} opts
@@ -32,6 +40,7 @@ const { Encoder, encodeGif, dumpPngFrames } = require('./encoder');
  * @param {number} [opts.durationSec=6]
  * @param {RenderFrame} opts.renderFrame
  * @param {PostProcess} [opts.postProcess]
+ * @param {Overlay} [opts.overlay]
  * @param {string} opts.outPath
  * @param {'mp4'|'gif'|'frames'} [opts.format='mp4']
  * @returns {Promise<{outPath:string,frames:number,width:number,height:number,fps:number,durationSec:number,format:string}>}
@@ -43,6 +52,7 @@ async function runPipeline({
   durationSec = 6,
   renderFrame,
   postProcess = null,
+  overlay = null,
   outPath,
   format = 'mp4',
 } = {}) {
@@ -75,6 +85,12 @@ async function runPipeline({
       const imageData = ctx.getImageData(0, 0, width, height);
       const processed = postProcess(imageData, { width, height, i, totalFrames, t });
       ctx.putImageData(processed || imageData, 0, 0);
+    }
+
+    // Late overlay pass: drawn on the final frame, after post-processing, so
+    // captions stay crisp and are not warped by the shader chain.
+    if (overlay) {
+      overlay(ctx, canvas, i, totalFrames, t);
     }
 
     if (streamToMp4) {

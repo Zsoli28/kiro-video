@@ -12,6 +12,7 @@
  *   node src/cli.js [--out path] [--width 540] [--height 960]
  *                   [--fps 24] [--duration 6] [--format mp4|gif|frames]
  *                   [--preset ps1|vhs|cartoon] [--scene lowpoly|cartoon|placeholder]
+ *                   [--story] [--story-file path]
  */
 
 const fs = require('node:fs');
@@ -29,6 +30,8 @@ const DEFAULTS = {
   format: 'mp4',
   preset: 'ps1',
   scene: null,
+  story: false,
+  storyFile: null,
 };
 
 function parseArgs(argv) {
@@ -39,10 +42,19 @@ function parseArgs(argv) {
       opts.help = true;
       continue;
     }
+    if (arg === '--story') {
+      opts.story = true;
+      continue;
+    }
     if (!arg.startsWith('--')) continue;
     const key = arg.slice(2);
     const value = argv[i + 1];
     switch (key) {
+      case 'story-file':
+        opts.storyFile = value;
+        opts.story = true;
+        i++;
+        break;
       case 'out':
       case 'format':
       case 'preset':
@@ -84,6 +96,8 @@ function printHelp() {
       '  --format <fmt>      mp4 | gif | frames (default mp4)',
       `  --preset <name>     ${presetNames().join(' | ')} (default ps1)`,
       '  --scene <name>      lowpoly | cartoon | placeholder (override preset scene)',
+      '  --story             Overlay the built-in original caption story',
+      '  --story-file <path> Overlay captions from a JSON story file (implies --story)',
       '  -h, --help          Show this help',
       '',
     ].join('\n'),
@@ -106,6 +120,15 @@ async function main() {
   const outDir = opts.format === 'frames' ? outPath : path.dirname(outPath);
   fs.mkdirSync(outDir, { recursive: true });
 
+  // Optional caption overlay (story layer). Only active when --story or
+  // --story-file is passed, so default behavior is unchanged.
+  let overlay = null;
+  if (opts.story || opts.storyFile) {
+    const { resolveStory, makeCaptionOverlay } = require('./story');
+    const story = resolveStory({ storyFile: opts.storyFile });
+    overlay = makeCaptionOverlay(story, { durationSec: opts.duration });
+  }
+
   const started = Date.now();
   const summary = await runPipeline({
     width: opts.width,
@@ -114,6 +137,7 @@ async function main() {
     durationSec: opts.duration,
     renderFrame: preset.scene.renderFrame,
     postProcess,
+    overlay,
     outPath,
     format: opts.format,
   });

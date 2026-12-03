@@ -88,6 +88,76 @@ test('runPipeline applies postProcess when provided', async () => {
   }
 });
 
+test('runPipeline invokes overlay once per frame after rendering', async () => {
+  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  const fps = 8;
+  const durationSec = 1; // => 8 frames
+  const expectedFrames = Math.round(fps * durationSec);
+  const outPath = path.join(OUTPUT_DIR, `_test_pipeline_overlay_${process.pid}.mp4`);
+
+  const overlayIndices = [];
+  const overlayT = [];
+  const renderFrame = (ctx, canvas) => {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  };
+  const overlay = (ctx, canvas, i, total, t) => {
+    assert.equal(typeof ctx.fillText, 'function', 'overlay receives a 2D context');
+    assert.equal(canvas.width, 60);
+    assert.equal(total, expectedFrames);
+    overlayIndices.push(i);
+    overlayT.push(t);
+  };
+
+  try {
+    const summary = await runPipeline({
+      width: 60,
+      height: 100,
+      fps,
+      durationSec,
+      renderFrame,
+      overlay,
+      outPath,
+      format: 'mp4',
+    });
+    assert.equal(overlayIndices.length, summary.frames, 'overlay called once per frame');
+    for (let i = 0; i < expectedFrames; i++) {
+      assert.equal(overlayIndices[i], i, `overlay index ${i} monotonic`);
+    }
+    assert.equal(overlayT[0], 0);
+    assert.equal(overlayT[overlayT.length - 1], 1);
+    for (const t of overlayT) {
+      assert.ok(t >= 0 && t <= 1, `overlay t ${t} within [0,1]`);
+    }
+  } finally {
+    if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
+  }
+});
+
+test('runPipeline works without an overlay (no regression)', async () => {
+  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  const outPath = path.join(OUTPUT_DIR, `_test_pipeline_nooverlay_${process.pid}.mp4`);
+  const renderFrame = (ctx, canvas) => {
+    ctx.fillStyle = '#222222';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  };
+  try {
+    const summary = await runPipeline({
+      width: 60,
+      height: 100,
+      fps: 6,
+      durationSec: 1,
+      renderFrame,
+      outPath,
+      format: 'mp4',
+    });
+    assert.equal(summary.frames, 6);
+    assert.ok(fs.existsSync(outPath), 'output file created');
+  } finally {
+    if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
+  }
+});
+
 test('runPipeline rejects without renderFrame', async () => {
   await assert.rejects(
     () => runPipeline({ outPath: 'output/_test_none.mp4' }),
