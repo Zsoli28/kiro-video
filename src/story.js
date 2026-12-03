@@ -31,16 +31,20 @@ const fs = require('node:fs');
 const DEFAULT_STORY = {
   title: 'A Small Spark',
   segments: [
-    { start: 0, end: 1.2, text: 'A small spark blinked awake in the dark.' },
-    { start: 1.2, end: 2.6, text: 'It drifted out, curious, into the humming night.' },
-    { start: 2.6, end: 4.0, text: 'The road wound on, and the spark grew unsure.' },
-    { start: 4.0, end: 5.2, text: 'Then a warm glow rose to meet it.' },
-    { start: 5.2, end: 6.6, text: 'Side by side, they found the way home.' },
+    { start: 0, end: 1.1, text: 'A small spark blinked awake in the dark.' },
+    { start: 1.1, end: 2.3, text: 'It drifted out, curious, into the humming night.' },
+    { start: 2.3, end: 3.6, text: 'The road wound on, and the spark grew unsure.' },
+    { start: 3.6, end: 4.7, text: 'Then a warm glow rose to meet it.' },
+    { start: 4.7, end: 6.0, text: 'Side by side, they found the way home.' },
   ],
 };
 
 /**
  * Validate that a value is a well-formed story, throwing a clear Error if not.
+ *
+ * Note: segments may overlap or be out of order by design. activeCaptions
+ * concatenates every active segment, so overlapping windows stack into a
+ * single caption rather than being rejected here.
  *
  * @param {unknown} story
  * @param {string} [source] descriptive source label for error messages

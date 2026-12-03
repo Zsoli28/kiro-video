@@ -130,7 +130,9 @@ node src/cli.js --story-file my-story.json --duration 6 --out output/story.mp4
 
 The file is validated on load: `segments` must be a non-empty array and each
 segment needs numeric `start`/`end` (with `end > start`) and a non-empty `text`
-string. `--story-file` implies `--story`, so you do not need to pass both.
+string. Segments may overlap or be listed out of order; every segment active at
+a given time is shown, so overlapping windows stack into one combined caption.
+`--story-file` implies `--story`, so you do not need to pass both.
 
 Keep any story content you author **original** (see
 [Originality and IP](#originality-and-ip)): no franchise names, copyrighted

@@ -51,6 +51,9 @@ function parseArgs(argv) {
     const value = argv[i + 1];
     switch (key) {
       case 'story-file':
+        if (value === undefined || value.startsWith('--')) {
+          throw new Error('--story-file requires a path argument');
+        }
         opts.storyFile = value;
         opts.story = true;
         i++;
