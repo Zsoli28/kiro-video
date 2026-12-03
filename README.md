@@ -60,6 +60,8 @@ node src/cli.js [options]
 | `--fps`        | `24`               | Frames per second                                                  |
 | `--duration`   | `6`                | Clip length in seconds                                            |
 | `--format`     | `mp4`              | Output format: `mp4`, `gif`, or `frames` (PNG sequence)            |
+| `--story`      | *(off)*            | Overlay the built-in original caption story (timed lower-third text) |
+| `--story-file` | *(none)*           | Overlay captions from a custom JSON story file (implies `--story`) |
 | `-h`, `--help` | –                  | Print the usage summary                                           |
 
 Examples:
@@ -77,11 +79,70 @@ node src/cli.js --preset cartoon --duration 4 --out output/cartoon.mp4
 # Mix: run the cartoon scene through the ps1 shader chain
 node src/cli.js --preset ps1 --scene cartoon --out output/mix.mp4
 
+# With captions: the built-in original micro-narrative
+node src/cli.js --story --duration 6 --out output/story.mp4
+
+# With captions from your own story JSON
+node src/cli.js --story-file my-story.json --out output/story.mp4
+
 # Animated GIF fallback
 node src/cli.js --format gif --duration 2 --out output/demo.gif
 
 # Dump raw PNG frames into a directory
 node src/cli.js --format frames --duration 1 --out output/frames
+```
+
+## Story / captions
+
+By default the tool renders no captions. Pass `--story` to overlay a built-in,
+fully original micro-narrative (a tiny unnamed drifting spark on a small
+journey) as timed lower-third text, or `--story-file <path>` to supply your own.
+
+A **story** is an ordered list of timed caption **segments**. Each segment is a
+`{ start, end, text }` object where `start` and `end` are times in **seconds**
+(the `[start, end)` window is half-open: a caption shows while the clip time is
+at or past `start` and before `end`). The segments are drawn over the clip's
+timeline, which is scaled to `--duration`, so a story authored for 6 seconds
+still spreads across a longer or shorter clip.
+
+Captions are drawn as a **late overlay AFTER the shader chain**, directly on the
+final CRT/VHS frame. The retro distortion (posterize, dither, warp, chroma
+fringing, scanlines, grain) applies to the scene underneath, but the text sits
+on top with a rounded backing bar, a dark outline, and a light fill, so it stays
+legible and is never warped or dithered.
+
+Supply a custom story with a JSON file shaped like this:
+
+```json
+{
+  "title": "My Tiny Tale",
+  "segments": [
+    { "start": 0,   "end": 2, "text": "Once, on a very small hill," },
+    { "start": 2,   "end": 4, "text": "a round little cloud rolled by," },
+    { "start": 4,   "end": 6, "text": "and waved on its way to the sea." }
+  ]
+}
+```
+
+```bash
+node src/cli.js --story-file my-story.json --duration 6 --out output/story.mp4
+```
+
+The file is validated on load: `segments` must be a non-empty array and each
+segment needs numeric `start`/`end` (with `end > start`) and a non-empty `text`
+string. `--story-file` implies `--story`, so you do not need to pass both.
+
+Keep any story content you author **original** (see
+[Originality and IP](#originality-and-ip)): no franchise names, copyrighted
+dialogue, or song lyrics.
+
+**Default behavior is unchanged.** Running `npm run render` (or any command
+without `--story` / `--story-file`) renders exactly as before, with no caption
+overlay.
+
+```bash
+# Default built-in story, 6 seconds
+node src/cli.js --story --duration 6 --out output/story.mp4
 ```
 
 ## Style parameters
@@ -130,6 +191,8 @@ The pipeline is **render → post-process → encode**:
    timeline position in `[0, 1]`, so animations loop), then runs the preset's
    post-processing chain over the raw `ImageData` via
    [`postchain.js`](src/postchain.js) and writes the result back to the canvas.
+   If a story overlay is active (`--story` / `--story-file`), it is drawn here,
+   AFTER the shader chain, so captions stay crisp over the retro distortion.
 3. Each frame is converted to a JPEG buffer and streamed to ffmpeg over stdin
    as an MJPEG stream (`image2pipe`), avoiding thousands of temp PNG files.
 4. [`encoder.js`](src/encoder.js) spawns the `ffmpeg-static` binary and encodes
@@ -155,6 +218,7 @@ src/
   postchain.js               runs an ordered list of shader passes per frame
   presets.js                 named style presets (ps1 / vhs / cartoon)
   encoder.js                 ffmpeg-static spawn + MJPEG stdin streaming (mp4/gif/png)
+  story.js                   optional timed caption overlay (--story / --story-file)
   render/
     raster3d.js              CPU software 3D rasterizer (low-poly / PS1 look)
     scene-lowpoly.js         original procedural low-poly 3D scene
