@@ -11,7 +11,7 @@
  * Usage:
  *   node src/cli.js [--out path] [--width 540] [--height 960]
  *                   [--fps 24] [--duration 6] [--format mp4|gif|frames]
- *                   [--preset ps1|vhs|cartoon] [--scene lowpoly|cartoon]
+ *                   [--preset ps1|vhs|cartoon] [--scene lowpoly|cartoon|placeholder]
  */
 
 const fs = require('node:fs');
@@ -83,7 +83,7 @@ function printHelp() {
       '  --duration <sec>    Clip duration in seconds (default 6)',
       '  --format <fmt>      mp4 | gif | frames (default mp4)',
       `  --preset <name>     ${presetNames().join(' | ')} (default ps1)`,
-      '  --scene <name>      lowpoly | cartoon (override preset scene)',
+      '  --scene <name>      lowpoly | cartoon | placeholder (override preset scene)',
       '  -h, --help          Show this help',
       '',
     ].join('\n'),

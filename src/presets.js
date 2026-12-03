@@ -13,8 +13,9 @@
 
 const lowpoly = require('./render/scene-lowpoly');
 const cartoon = require('./render/scene-cartoon');
+const placeholder = require('./render/scene-placeholder');
 
-const SCENES = { lowpoly, cartoon };
+const SCENES = { lowpoly, cartoon, placeholder };
 
 const PRESETS = {
   // PS1 / low-poly: bit-crushed color, dither, texture swim, CRT fringing.
@@ -69,7 +70,7 @@ function presetNames() {
 /**
  * Resolve a preset by name, optionally overriding its scene.
  * @param {string} name preset name.
- * @param {string} [sceneOverride] 'lowpoly' | 'cartoon'.
+ * @param {string} [sceneOverride] 'lowpoly' | 'cartoon' | 'placeholder'.
  * @returns {{name:string, scene:object, sceneName:string, effects:object[], encoder:object}}
  */
 function resolvePreset(name, sceneOverride) {

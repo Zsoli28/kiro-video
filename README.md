@@ -53,7 +53,7 @@ node src/cli.js [options]
 | Flag           | Default            | Description                                                        |
 | -------------- | ------------------ | ------------------------------------------------------------------ |
 | `--preset`     | `ps1`              | Style preset: `ps1`, `vhs`, or `cartoon` (scene + shader chain)    |
-| `--scene`      | *(preset default)* | Override the preset's scene: `lowpoly` or `cartoon`                |
+| `--scene`      | *(preset default)* | Override the preset's scene: `lowpoly`, `cartoon`, or `placeholder` |
 | `--out`        | `output/video.mp4` | Output file path (treated as a directory when `--format frames`)   |
 | `--width`      | `540`              | Frame width in pixels                                              |
 | `--height`     | `960`              | Frame height in pixels (keep 9:16 for vertical short-form)         |
@@ -159,7 +159,7 @@ src/
     raster3d.js              CPU software 3D rasterizer (low-poly / PS1 look)
     scene-lowpoly.js         original procedural low-poly 3D scene
     scene-cartoon.js         original 2D cartoon scene
-    scene-placeholder.js     minimal original animated scene (from the skeleton)
+    scene-placeholder.js     minimal original animated scene (--scene placeholder)
   shaders/                   pure RGBA post-processing passes (see table above)
 test/                        node:test unit tests (encoder, pipeline, shaders, raster3d)
 output/
@@ -188,8 +188,17 @@ logic (they fail if that logic is reverted).
   directory given by `--out` (useful for importing into an editor or
   re-encoding yourself). GIF files are large; keep `--duration` short (a couple
   of seconds) and expect a bigger file than the MP4.
+- **Memory use of the `gif` / `frames` fallbacks.** The default `mp4` path
+  streams each frame to ffmpeg as it is produced and never holds more than one
+  frame in memory, so it is flat regardless of duration. The `gif` and `frames`
+  fallbacks instead buffer every encoded frame in memory before writing (the
+  GIF palette pass needs the whole sequence), so their peak memory grows with
+  the frame count (`fps × duration`). This is fine at the documented short
+  durations; for long clips prefer `--format mp4`, or render `--format frames`
+  in short segments.
 - **For `--format frames`, `--out` is a directory,** not a file. It is created
-  if missing and filled with `frame-00000.png`, `frame-00001.png`, ….
+  if missing and filled with `frame_0000.png`, `frame_0001.png`, … (the
+  zero-padding widens automatically if there are more than 9999 frames).
 - **Verify any output** by probing it with the bundled ffmpeg:
 
   ```bash

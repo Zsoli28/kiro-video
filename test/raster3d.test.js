@@ -8,6 +8,7 @@ const {
   vec3,
   matMul,
   matTranslate,
+  matRotY,
   matPerspective,
   transformPoint,
 } = require('../src/render/raster3d');
@@ -123,4 +124,47 @@ test('drawMesh fills visible geometry into the color buffer over the background'
   assert.strictEqual(r.color[0], bg[0]);
   assert.strictEqual(r.color[1], bg[1]);
   assert.strictEqual(r.color[2], bg[2]);
+});
+
+test('lighting responds to mesh rotation: shaded facet value changes as it turns', () => {
+  // A single facet that faces roughly toward the camera (front-facing in
+  // screen space at both rotations) but is tilted so its world-space normal
+  // swings as the mesh rotates about Y. With flat directional lighting, the
+  // shaded value of its center pixel must change between two rotations.
+  //
+  // This fails against the buggy model-space-normal version (the normal never
+  // rotates, so the dot product with the light is constant) and passes once
+  // the normal is carried into world space by the model matrix.
+  const mesh = {
+    // Tilted triangle: the +z offsets give the face normal a z and x component
+    // that mix under a Y rotation, so lighting is not symmetric about the axis.
+    vertices: [vec3(-1.0, -1.0, 0.6), vec3(0, 1.2, -0.6), vec3(1.0, -1.0, 0.6)],
+    faces: [[0, 1, 2]],
+    faceColors: [[220, 220, 220]],
+  };
+
+  // Light chosen to actually illuminate this front-facing facet (above the
+  // 0.15 ambient floor), so the shaded value is sensitive to the normal.
+  const light = vec3(0.6, 0.0, 0.9);
+
+  function shadedCenter(angle) {
+    const r = new Rasterizer(WIDTH, HEIGHT, { retro: false, light });
+    r.begin([0, 0, 0]);
+    r.drawMesh(mesh, matRotY(angle), viewProj());
+    const ci = (HEIGHT / 2) * WIDTH + WIDTH / 2;
+    return [r.color[ci * 4], r.color[ci * 4 + 1], r.color[ci * 4 + 2]];
+  }
+
+  const a = shadedCenter(-0.6);
+  const b = shadedCenter(0.6);
+
+  // Both rotations must actually draw the facet over the center pixel.
+  assert.ok(a[0] > 0 || a[1] > 0 || a[2] > 0, 'facet must cover center at rotation A');
+  assert.ok(b[0] > 0 || b[1] > 0 || b[2] > 0, 'facet must cover center at rotation B');
+
+  const diff = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  assert.ok(
+    diff > 1,
+    `shaded value must change as the facet rotates (A=${a}, B=${b}, diff=${diff})`,
+  );
 });

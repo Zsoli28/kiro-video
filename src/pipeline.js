@@ -59,6 +59,10 @@ async function runPipeline({
   const encoder = streamToMp4 ? new Encoder({ outPath, width, height, fps }).start() : null;
 
   // For gif/frames we collect buffers and hand them to the fallback helpers.
+  // NOTE: unlike the streaming mp4 path, these fallbacks hold every encoded
+  // frame in memory until the end (the GIF palette pass needs the whole
+  // sequence), so peak memory scales with frame count. Fine for the documented
+  // short durations; prefer mp4 for long clips. See README Troubleshooting.
   const collectedJpeg = [];
   const collectedPng = [];
 

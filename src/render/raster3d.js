@@ -121,6 +121,20 @@ function transformPoint(m, v) {
   };
 }
 
+/**
+ * Transform a direction vec3 (w=0) by a 4x4 matrix, ignoring translation.
+ * Used to carry model-space normals into world space. For the rotation +
+ * uniform-scale + translation matrices this rasterizer builds, the upper-left
+ * 3x3 is the correct linear part to apply to a normal.
+ */
+function transformDirection(m, v) {
+  return {
+    x: m[0] * v.x + m[1] * v.y + m[2] * v.z,
+    y: m[4] * v.x + m[5] * v.y + m[6] * v.z,
+    z: m[8] * v.x + m[9] * v.y + m[10] * v.z,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Rasterizer
 // ---------------------------------------------------------------------------
@@ -274,8 +288,12 @@ class Rasterizer {
       const v1 = vertices[i1];
       const v2 = vertices[i2];
 
-      // World-space normal for lighting + culling.
-      const wn = normalize(cross(sub(v1, v0), sub(v2, v0)));
+      // World-space normal for lighting: build the normal from model-space
+      // vertices, then carry it into world space with the model matrix so
+      // shading tracks the mesh as it rotates. (Culling is done separately in
+      // screen space from the projected winding, below.)
+      const modelNormal = cross(sub(v1, v0), sub(v2, v0));
+      const wn = normalize(transformDirection(model, modelNormal));
 
       const pa = this.project(mvp, v0);
       const pb = this.project(mvp, v1);
@@ -316,4 +334,5 @@ module.exports = {
   matRotZ,
   matPerspective,
   transformPoint,
+  transformDirection,
 };
