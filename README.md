@@ -4,40 +4,45 @@ A free, self-contained Node.js CLI that procedurally generates short-form (9:16
 vertical) retro-aesthetic animated videos and encodes them to a playable H.264
 MP4. Everything runs locally: no paid APIs, no cloud, no system ffmpeg to
 install. Rendering uses [node-canvas](https://github.com/Automattic/node-canvas)
-for 2D framebuffers and a bundled static ffmpeg
+for 2D framebuffers, a small built-in CPU 3D rasterizer for the low-poly look,
+and a bundled static ffmpeg
 ([ffmpeg-static](https://www.npmjs.com/package/ffmpeg-static)) for encoding.
 
-> This is the FEAT-001 skeleton: a complete end-to-end encoding pipeline that
-> already produces a viewable video with an animated placeholder scene. Later
-> features add the PS1/low-poly 3D and cartoon scenes plus the CRT/VHS shader
-> stack.
+## Originality and IP
+
+Everything this tool renders is **original procedural and hand-authored art**.
+It replicates the retro *aesthetic* of old game consoles and CRT/VHS playback
+(low color depth, dithering, vertex wobble, texture swim, scanlines, chroma
+fringing, film grain), but it contains **no trademarked characters, logos, or
+game IP**. The scenes are generic procedural geometry (a faceted crystal, a
+bouncing blob character) authored from scratch. Use the output freely; the
+"PS1 style" here is a visual technique, not any company's assets.
 
 ## Requirements
 
-- Node.js 18+ (developed and tested on Node 22)
-- npm
+- **Node.js 22+** and **npm**. (Developed and tested on Node 22.)
+- **No system ffmpeg needed.** The encoder spawns the static binary shipped by
+  `ffmpeg-static` (bundled ffmpeg with libx264).
+- **No native build toolchain needed.** `node-canvas` installs a prebuilt
+  binary for Node 22, so `npm install` does not compile Cairo from source.
 
-No system ffmpeg is needed; the encoder uses the static binary shipped by
-`ffmpeg-static`.
-
-## Install
+## Quick start
 
 ```bash
 npm install
-```
-
-## Generate a video
-
-One command produces a 9:16 H.264 MP4:
-
-```bash
 npm run render
 ```
 
-The video lands at `output/video.mp4` (540x960, 24 fps, 6 seconds by default).
-The command prints the absolute output path and a short summary when it finishes.
+The video lands at **`output/video.mp4`** (540x960, 24 fps, 6 seconds, the
+`ps1` preset by default). The command prints the absolute output path and a
+short summary when it finishes.
 
-### Options
+### Watch the sample right now
+
+A pre-rendered clip is committed at **`output/sample.mp4`** so you can watch a
+video without running anything. It is the `ps1` preset at 540x960 / 24 fps / 6s.
+
+## CLI reference
 
 Run the CLI directly to customize output:
 
@@ -45,35 +50,101 @@ Run the CLI directly to customize output:
 node src/cli.js [options]
 ```
 
-| Flag           | Default            | Description                          |
-| -------------- | ------------------ | ------------------------------------ |
-| `--out`        | `output/video.mp4` | Output file path (directory for `frames`) |
-| `--width`      | `540`              | Frame width in pixels                |
-| `--height`     | `960`              | Frame height in pixels (9:16)        |
-| `--fps`        | `24`               | Frames per second                    |
-| `--duration`   | `6`                | Clip length in seconds               |
-| `--format`     | `mp4`              | `mp4`, `gif`, or `frames`            |
+| Flag           | Default            | Description                                                        |
+| -------------- | ------------------ | ------------------------------------------------------------------ |
+| `--preset`     | `ps1`              | Style preset: `ps1`, `vhs`, or `cartoon` (scene + shader chain)    |
+| `--scene`      | *(preset default)* | Override the preset's scene: `lowpoly` or `cartoon`                |
+| `--out`        | `output/video.mp4` | Output file path (treated as a directory when `--format frames`)   |
+| `--width`      | `540`              | Frame width in pixels                                              |
+| `--height`     | `960`              | Frame height in pixels (keep 9:16 for vertical short-form)         |
+| `--fps`        | `24`               | Frames per second                                                  |
+| `--duration`   | `6`                | Clip length in seconds                                            |
+| `--format`     | `mp4`              | Output format: `mp4`, `gif`, or `frames` (PNG sequence)            |
+| `-h`, `--help` | –                  | Print the usage summary                                           |
 
 Examples:
 
 ```bash
-# A short GIF fallback
+# PS1 low-poly look (default), 6 seconds
+npm run render
+
+# VHS look: heavier fringing, strong scanlines + grain
+node src/cli.js --preset vhs --duration 8 --out output/vhs.mp4
+
+# 2D cartoon scene
+node src/cli.js --preset cartoon --duration 4 --out output/cartoon.mp4
+
+# Mix: run the cartoon scene through the ps1 shader chain
+node src/cli.js --preset ps1 --scene cartoon --out output/mix.mp4
+
+# Animated GIF fallback
 node src/cli.js --format gif --duration 2 --out output/demo.gif
 
 # Dump raw PNG frames into a directory
 node src/cli.js --format frames --duration 1 --out output/frames
 ```
 
-## Verify the output
+## Style parameters
 
-Probe the generated file with the bundled ffmpeg:
+Each preset in [`src/presets.js`](src/presets.js) bundles a **scene** plus an
+ordered **post-processing chain**. The chain runs over the raw RGBA pixels of
+every frame. To tune a look, edit the `effects` array for a preset (or add your
+own preset) and change each effect's `options`. Order matters: color reduction
+comes first, optical artifacts next, scanlines / grain / vignette last so they
+sit on top of everything.
 
-```bash
-node -e "const{execFileSync}=require('child_process');try{execFileSync(require('ffmpeg-static'),['-i','output/video.mp4','-hide_banner'],{stdio:['ignore','pipe','pipe']})}catch(e){console.log((e.stderr||'').toString())}"
-```
+The available shader passes (all in [`src/shaders/`](src/shaders)):
 
-You should see a `Video: h264 ... yuv420p ... 540x960` stream with a non-zero
-duration.
+| Effect                | Key options                     | What it does                                                                 |
+| --------------------- | ------------------------------- | ---------------------------------------------------------------------------- |
+| `posterize`           | `levels`                        | Reduces color depth by quantizing each channel to `levels` steps (bit-crush).|
+| `dither`              | `levels`, `strength`            | Ordered 4x4 Bayer dithering; hides banding from low color depth.             |
+| `vertexJitter`        | `grid`                          | Whole-frame pixel-position snap/quantize (the 2D analog of PS1 vertex wobble; the 3D scene snaps vertices inside the rasterizer itself). |
+| `affineWarp`          | `amplitude`, `waves`, `phase`   | Per-scanline horizontal UV-style warp; the PS1 "texture swim".               |
+| `chromaticAberration` | `strength`                      | Shifts the red and blue channels radially for CRT color fringing.            |
+| `scanlines`           | `strength`, `period`, `pulse`   | Darkens alternate rows (CRT lines); optional brightness `pulse`.             |
+| `grain`               | `strength`                      | Animated film/VHS noise, deterministic per frame index (no `Math.random`).   |
+| `vignette`            | `strength`                      | Darkens the frame toward the edges.                                         |
+
+The three built-in presets:
+
+- **`ps1`** — low-poly 3D scene + posterize, dither, affine warp, chromatic
+  aberration, scanlines, grain, vignette.
+- **`vhs`** — low-poly 3D scene + heavier warp and fringing, strong scanlines
+  (with pulse) and grain, deeper vignette.
+- **`cartoon`** — 2D cartoon scene kept clean: light posterize, subtle
+  scanlines, light grain.
+
+Tune by editing the relevant `options` in `src/presets.js`. For example, raise
+`posterize.levels` for less aggressive color crushing, or raise
+`grain.strength` for a noisier VHS feel.
+
+## How it works
+
+The pipeline is **render → post-process → encode**:
+
+1. [`pipeline.js`](src/pipeline.js) creates an offscreen node-canvas at the
+   requested resolution and loops `round(fps * durationSec)` frames.
+2. For each frame it calls the scene's
+   `renderFrame(ctx, canvas, i, total, t)` (where `t` is the normalized
+   timeline position in `[0, 1]`, so animations loop), then runs the preset's
+   post-processing chain over the raw `ImageData` via
+   [`postchain.js`](src/postchain.js) and writes the result back to the canvas.
+3. Each frame is converted to a JPEG buffer and streamed to ffmpeg over stdin
+   as an MJPEG stream (`image2pipe`), avoiding thousands of temp PNG files.
+4. [`encoder.js`](src/encoder.js) spawns the `ffmpeg-static` binary and encodes
+   H.264 with `-pix_fmt yuv420p` and `-movflags +faststart` for broad
+   playability.
+
+**Why a CPU software rasterizer for the 3D look?** Headless WebGL is
+unavailable in the target sandbox (no GPU / OSMesa, and the `gl` package cannot
+create a context), so Three.js / WebGL are not an option. Instead
+[`render/raster3d.js`](src/render/raster3d.js) is a small self-contained CPU
+rasterizer (vector/matrix math, perspective projection, a z-buffered triangle
+filler, flat lighting). Its "retro mode" deliberately snaps projected vertices
+to a coarse integer grid (PS1 vertex jitter) and interpolates attributes in
+screen space without perspective correction (PS1 texture warp). These are the
+same artifacts real PS1 hardware produced, reproduced on purpose.
 
 ## Project layout
 
@@ -81,25 +152,20 @@ duration.
 src/
   cli.js                     CLI entry point / argument parsing
   pipeline.js                render -> post-process -> encode orchestration
+  postchain.js               runs an ordered list of shader passes per frame
+  presets.js                 named style presets (ps1 / vhs / cartoon)
   encoder.js                 ffmpeg-static spawn + MJPEG stdin streaming (mp4/gif/png)
   render/
-    scene-placeholder.js     minimal original animated scene
-test/
-  encoder.test.js            encodes + probes a real MP4, checks the GIF path
-  pipeline.test.js           frame-count / callback-contract assertions
-output/                      generated videos (sample.mp4 committed later)
+    raster3d.js              CPU software 3D rasterizer (low-poly / PS1 look)
+    scene-lowpoly.js         original procedural low-poly 3D scene
+    scene-cartoon.js         original 2D cartoon scene
+    scene-placeholder.js     minimal original animated scene (from the skeleton)
+  shaders/                   pure RGBA post-processing passes (see table above)
+test/                        node:test unit tests (encoder, pipeline, shaders, raster3d)
+output/
+  sample.mp4                 committed pre-rendered clip (ps1, 6s)
+  video.mp4                  default render target (generated, gitignored)
 ```
-
-## How it works
-
-1. `pipeline.js` creates an offscreen node-canvas at the requested resolution.
-2. For each frame it calls `renderFrame(ctx, canvas, i, total, t)` where `t` is
-   the normalized timeline position in `[0, 1]`, then optionally runs a
-   `postProcess(imageData, params)` pass on the raw pixels.
-3. Each frame is converted to a JPEG buffer and streamed to ffmpeg over stdin as
-   an MJPEG stream (`image2pipe`), avoiding thousands of temp PNGs.
-4. ffmpeg encodes H.264 with `-pix_fmt yuv420p` and `-movflags +faststart` for
-   broad playability.
 
 ## Test
 
@@ -107,10 +173,34 @@ output/                      generated videos (sample.mp4 committed later)
 npm test
 ```
 
-Runs the built-in Node test runner (`node --test`). The encoder test actually
-encodes ~12 synthetic frames to a temp MP4 inside the repo, probes it with the
-ffmpeg binary, asserts an h264/yuv420p stream with the right dimensions and a
-non-zero duration, then deletes the temp file.
+Runs the built-in Node test runner (`node --test`, which auto-discovers
+`test/`). The encoder test actually encodes synthetic frames to a temp MP4
+inside the repo, probes it with the ffmpeg binary, asserts an h264/yuv420p
+stream with the right dimensions and a non-zero duration, then deletes the temp
+file. The shader and rasterizer tests exercise the real effect and projection
+logic (they fail if that logic is reverted).
+
+## Troubleshooting
+
+- **MP4 won't play / want a different container.** Use the fallbacks:
+  `--format gif` writes an animated GIF (ffmpeg palettegen/paletteuse so colors
+  stay accurate), and `--format frames` dumps a numbered PNG sequence into the
+  directory given by `--out` (useful for importing into an editor or
+  re-encoding yourself). GIF files are large; keep `--duration` short (a couple
+  of seconds) and expect a bigger file than the MP4.
+- **For `--format frames`, `--out` is a directory,** not a file. It is created
+  if missing and filled with `frame-00000.png`, `frame-00001.png`, ….
+- **Verify any output** by probing it with the bundled ffmpeg:
+
+  ```bash
+  node -e "const{execFileSync}=require('child_process');console.log(execFileSync(require('ffmpeg-static'),['-i','output/sample.mp4','-hide_banner'],{stdio:['ignore','pipe','pipe']}).toString())"
+  ```
+
+  You should see a `Video: h264 ... yuv420p ... 540x960` stream with a non-zero
+  duration.
+- **Rendering feels slow.** Everything is CPU-side. Lower `--width`/`--height`,
+  `--fps`, or `--duration` for quick iterations, then render at full size once
+  the look is dialed in.
 
 ## License
 
