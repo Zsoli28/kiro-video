@@ -1,0 +1,10 @@
+node_modules/
+
+# Generated throwaway artifacts
+output/frames/
+output/video.mp4
+output/_test_*
+output/_demo*
+
+# Keep the committed sample video (added in FEAT-003)
+!output/sample.mp4

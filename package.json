@@ -1,0 +1,19 @@
+{
+  "name": "retro-shader-video-maker",
+  "version": "0.1.0",
+  "description": "Free, self-contained Node.js CLI that procedurally generates short-form (9:16) retro-aesthetic animated videos and encodes them to playable H.264 MP4.",
+  "type": "commonjs",
+  "main": "src/cli.js",
+  "bin": {
+    "retro-shader-video-maker": "src/cli.js"
+  },
+  "scripts": {
+    "render": "node src/cli.js",
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "canvas": "^3.2.3",
+    "ffmpeg-static": "^5.2.0"
+  }
+}
